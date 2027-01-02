@@ -501,10 +501,11 @@ benchmarking, and [docs/gpu/README.md](gpu/README.md) for driver workaround deep
   `idroid-daemon` (`guest/daemon/`, embedding `guest/location/` on iOS/iPadOS and HomeView;
   standalone `idroid-location` on macOS), which hands it to `locationd` as its simulated
   location (CoreLocation's `CLSimulationManager`) and switches Location Services on once per
-  root. While a GPS accessory is connected, the location bridge stops its simulation so
-  `locationd` can use the receiver. It resumes from the latest Android fix two seconds after
-  the last receiver disconnects, allowing a short reconnect. Apps still ask `locationd`,
-  which answers as the user allowed each of them.
+  root. On iOS, iPadOS, and macOS, while a GPS accessory is connected, the location bridge
+  stops its simulation so `locationd` can use the receiver, and resumes from the latest Android
+  fix two seconds after the last receiver disconnects (HomeView skips external GPS receiver
+  monitoring on tvOS). Apps still ask `locationd`, which answers as the user allowed each of
+  them.
 - **Mobile signal (`CellularLink.java`).** iOS has no baseband here. Where the user turns this on,
   the phone's SIM cards (signal bars, carrier, network type) go over the battery link while
   iDroid is in front, and `idroid-daemon` (embedding `guest/cellular/`) waits for each report in
