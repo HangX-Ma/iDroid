@@ -71,8 +71,11 @@ final class GuestFiles {
         if (device.tvos()) {
             // Interrupted boots can otherwise send PreBoard into hardware recovery.
             new File(root, "private/var/mobile/Library/Caches/com.apple.PreBoard/BootCount").delete();
-            copyCached(c, "assets/daemons-tv/", new File(root, "usr/libexec"));
-            deleteRetiredDaemons(root, "idroid-dns", "idroid-installd");
+            File libexec = new File(root, "usr/libexec");
+            if (copyCached(c, "assets/daemons-tv/", libexec) > 0
+                    && new File(libexec, "idroid-daemon").isFile()) {
+                deleteRetiredDaemons(root, "idroid-dns", "idroid-installd");
+            }
             if (device == Device.TV) {
                 copyCached(c, "assets/hooks-tvos/", new File(root, "usr/lib"));
                 tvAudio(c, root);

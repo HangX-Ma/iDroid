@@ -15,11 +15,17 @@ ROOT = Path(__file__).resolve().parents[2]
 PANEL_STUBS = {
     "BundleAssets": """
         public static final java.util.List<String> INSTALLED = new java.util.ArrayList<>();
+        public static boolean stageTvDaemon = true;
         public static java.io.File stampFile(java.io.File dir, String prefix, java.io.File to) { return null; }
         public interface ModeSetter { void set(java.io.File f, int mode) throws java.io.IOException; }
         public static int install(java.io.File apk, String prefix, java.io.File to, boolean a,
                                   ModeSetter m, java.io.File stamp) throws java.io.IOException {
             INSTALLED.add(prefix + "->" + to.getName());
+            if ("assets/daemons-tv/".equals(prefix)) {
+                if (!stageTvDaemon) return 0;
+                to.mkdirs();
+                java.nio.file.Files.write(new java.io.File(to, "idroid-daemon").toPath(), new byte[] {'u'});
+            }
             return 1;
         }
     """,
@@ -108,18 +114,36 @@ public class HomeViewStageProbe {
         //    retired idroid-dns/idroid-installd and PreBoard BootCount, and skips TV-only hooks.
         File hvRoot = makeRoot(tmp, "homeview");
         BundleAssets.INSTALLED.clear();
+        BundleAssets.stageTvDaemon = true;
         Device.active = Device.HOMEVIEW;
         GuestFiles.install(fakeContext(hvRoot.getParentFile()), hvRoot, false, false, false, false);
         check(!new File(hvRoot, "private/var/mobile/Library/Caches/com.apple.PreBoard/BootCount").exists(),
                 "HomeView must delete PreBoard BootCount");
+        check(new File(hvRoot, "usr/libexec/idroid-daemon").isFile(),
+                "HomeView must stage idroid-daemon");
         check(!new File(hvRoot, "usr/libexec/idroid-dns").exists(),
-                "HomeView must delete retired idroid-dns");
+                "HomeView must delete retired idroid-dns after idroid-daemon stages");
         check(!new File(hvRoot, "usr/libexec/idroid-installd").exists(),
-                "HomeView must delete retired idroid-installd");
+                "HomeView must delete retired idroid-installd after idroid-daemon stages");
         check(BundleAssets.INSTALLED.contains("assets/daemons-tv/->libexec"),
                 "HomeView must stage assets/daemons-tv/ into usr/libexec: " + BundleAssets.INSTALLED);
         check(!BundleAssets.INSTALLED.contains("assets/hooks-tvos/->lib"),
                 "HomeView must not stage TV-only hooks-tvos: " + BundleAssets.INSTALLED);
+
+        // 1b. If replacement staging returns 0 (missing asset or extraction failure), HomeView
+        //     must preserve an existing legacy idroid-dns binary rather than breaking DNS.
+        File hvFallbackRoot = makeRoot(tmp, "homeview-fallback");
+        BundleAssets.INSTALLED.clear();
+        BundleAssets.stageTvDaemon = false;
+        Device.active = Device.HOMEVIEW;
+        GuestFiles.install(fakeContext(hvFallbackRoot.getParentFile()), hvFallbackRoot, false, false, false, false);
+        check(!new File(hvFallbackRoot, "usr/libexec/idroid-daemon").exists(),
+                "failed staging must not create idroid-daemon");
+        check(new File(hvFallbackRoot, "usr/libexec/idroid-dns").isFile(),
+                "HomeView must preserve legacy idroid-dns when replacement staging returns 0");
+        check(new File(hvFallbackRoot, "usr/libexec/idroid-installd").isFile(),
+                "HomeView must preserve legacy idroid-installd when replacement staging returns 0");
+        BundleAssets.stageTvDaemon = true;
 
         // 2. Apple TV stages both assets/daemons-tv/ and assets/hooks-tvos/.
         File tvRoot = makeRoot(tmp, "tv");
@@ -237,9 +261,12 @@ DEVICE_STUBS = {
 DEVICE_PANEL_STUBS = {
     "BootStats": "static int optionWidth(String opt) { return 1; }",
     "DeviceTier": "static boolean preferLightDisplay(long mem, int s, boolean f, boolean c) { return false; } static boolean isMidLowCpu() { return false; }",
+    "DownloadService": "static boolean running() { return false; } static boolean cleaning() { return false; }",
     "ExternalDisplay": "static android.view.Display pickBootDisplay(android.content.Context c) { return null; }",
-    "FirmwareDownload": "static java.io.File dir(android.content.Context c) { return new java.io.File(\".\"); }",
-    "Gpu": "static boolean rememberedSmallFloor(android.content.Context c) { return false; }",
+    "FirmwareDownload": "static java.io.File dir(android.content.Context c) { return new java.io.File(\".\"); } static boolean hasDownload(android.content.Context c) { return false; }",
+    "FirmwareStaging": "static boolean exists(java.io.File home) { return false; }",
+    "Gpu": "static boolean rememberedSmallFloor(android.content.Context c) { return false; } static int defaultDisplayShortSide(android.content.Context c) { return 0; }",
+    "Kernel": "static java.io.File home(android.content.Context c) { return new java.io.File(\".\"); }",
     "MainActivity": "static final String STATUS_ROOM = \"status-room\", NAV_BAR = \"nav-bar\";",
     "MacDesktop": """
         static final int LOCAL_AUTO_CAP = 1920, LOCAL_NATIVE_CAP = 0;
@@ -249,7 +276,7 @@ DEVICE_PANEL_STUBS = {
     """,
     "MacDesktopPrefs": "static MacDesktopPrefs load(android.content.Context c) { return new MacDesktopPrefs(); }",
     "R": "public static final class string { public static final int settings_mac_orientation_landscape = 1, settings_mac_orientation_portrait = 2; }",
-    "Setup": "static long totalMemory(android.content.Context c) { return 0; }",
+    "Setup": "static long totalMemory(android.content.Context c) { return 0; } static boolean done(android.content.Context c) { return false; }",
     "WatchActivity": "static boolean companion = false;",
 }
 
